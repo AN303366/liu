@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PetPals - 遇见你的毛孩子</title>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <style>
+        :root {
+            --primary: #f97316; /* 宠物主题温暖橙色 */
+            --light-bg: #fffaf5;
+            --card-bg: #ffffff;
+            --text-primary: #2d3748;
+            --text-secondary: #718096;
+            --border: #fed7aa;
+            --adopt-tag: #10b981; /* 可领养标签绿色 */
+            --pending-tag: #f59e0b; /* 待领养标签黄色 */
+            --hover-shadow: 0 10px 20px -5px rgba(249, 115, 22, 0.15);
+        }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { 
+            font-family: 'Inter', system-ui, sans-serif; 
+            max-width: 1400px; 
+            margin: 0 auto; 
+            padding: 20px; 
+            background-color: var(--light-bg);
+            color: var(--text-primary);
+            background-image: url("https://www.transparenttextures.com/patterns/noise.png"); /* 细腻纹理背景 */
+        }
+        header {
+            margin-bottom: 40px;
+            padding-bottom: 20px;
+            border-bottom: 1px solid var(--border);
+            text-align: center;
+        }
+        .logo {
+            color: var(--primary);
+            font-size: 36px;
+            font-weight: 800;
+            margin-bottom: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+        }
+        .logo::before {
+            content: "🐾";
+            font-size: 32px;
+        }
+        .tagline {
+            color: var(--text-secondary);
+            font-size: 16px;
+            max-width: 700px;
+            margin: 0 auto;
+            line-height: 1.5;
+        }
+        .filter-bar {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 12px;
+            justify-content: center;
+            margin-bottom: 35px;
+        }
+        .filter-btn {
+            background-color: var(--card-bg);
+            border: 1px solid var(--border);
+            border-radius: 24px;
+            padding: 8px 18px;
+            font-size: 14px;
+            color: var(--text-secondary);
+            cursor: pointer;
+            transition: all 0.25s ease;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .filter-btn.cat::before { content: "🐱"; }
+        .filter-btn.dog::before { content: "🐶"; }
+        .filter-btn.other::before { content: "🐰"; }
+        .filter-btn.all::before { content: "🐾"; }
+        .filter-btn:hover, .filter-btn.active {
+            background-color: var(--primary);
+            color: white;
+            border-color: var(--primary);
+            transform: translateY(-2px);
+        }
+        .loading {
+            text-align: center;
+            padding: 100px 20px;
+            color: var(--text-secondary);
+            font-size: 18px;
+        }
+        .error {
+            text-align: center;
+            padding: 50px 20px;
+            color: #dc2626;
+            font-size: 16px;
+            background-color: rgba(220, 38, 38, 0.05);
+            border-radius: 12px;
+            margin: 20px 0;
+            display: none;
+            border: 1px solid #fecaca;
+        }
+        .pets-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+            gap: 30px;
+        }
+        .pet-card {
+            background-color: var(--card-bg);
+            border-radius: 16px;
+            overflow: hidden;
+            box-shadow: 0 6px 12px -4px rgba(0, 0, 0, 0.06);
+            transition: transform 0.3s ease, box-shadow 0.3s ease;
+            border: 1px solid var(--border);
+            position: relative;
+        }
+        .pet-card:hover {
+            transform: translateY(-8px);
+            box-shadow: var(--hover-shadow);
+        }
+        .pet-img {
+            width: 100%;
+            height: 200px;
+            object-fit: cover;
+        }
+        .adopt-tag {
+            position: absolute;
+            top: 15px;
+            right: 15px;
+            background-color: var(--adopt-tag);
+            color: white;
+            padding: 4px 12px;
+            border-radius: 15px;
+            font-size: 12px;
+            font-weight: 600;
+        }
+        .pending-tag {
+            position: absolute;
+            top: 15px;
+            right: 15px;
+            background-color: var(--pending-tag);
+            color: white;
+            padding: 4px 12px;
+            border-radius: 15px;
+            font-size: 12px;
+            font-weight: 600;
+        }
+        .pet-info {
+            padding: 22px;
+        }
+        .pet-name {
+            font-size: 20px;
+            font-weight: 700;
+            margin-bottom: 6px;
+            color: var(--primary);
+        }
+        .pet-breed {
+            font-size: 14px;
+            color: var(--text-secondary);
+            margin-bottom: 15px;
+        }
+        .pet-meta {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-bottom: 18px;
+        }
+        .meta-item {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            font-size: 13px;
+            color: var(--text-secondary);
+            background-color: rgba(249, 115, 22, 0.08);
+            padding: 3px 10px;
+            border-radius: 12px;
+        }
+        .meta-item.age::before { content: "🎂"; }
+        .meta-item.gender::before { content: "♂️"; }
+        .meta-item.gender.female::before { content: "♀️"; }
+        .pet-desc {
+            font-size: 13px;
+            color: var(--text-secondary);
+            line-height: 1.5;
+            margin-bottom: 15px;
+            display: -webkit-box;
+            -webkit-line-clamp: 2;
+            -webkit-box-orient: vertical;
+            overflow: hidden;
+        }
+        .popularity {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            font-size: 14px;
+            color: var(--primary);
+            font-weight: 600;
+        }
+        .popularity::before {
+            content: "❤️";
+        }
+        @media (max-width: 768px) {
+            .pets-grid {
+                grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+                gap: 20px;
+            }
+            .pet-img {
+                height: 160px;
+            }
+            .pet-info {
+                padding: 18px;
+            }
+            .pet-name {
+                font-size: 18px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <header>
+        <div class="logo">PetPals</div>
+        <p class="tagline">为流浪毛孩子寻找温暖家园，用陪伴治愈彼此的时光</p>
+    </header>
+
+    <div class="filter-bar">
+        <button class="filter-btn all active" data-type="all">全部宠物</button>
+        <button class="filter-btn cat" data-type="猫">猫咪</button>
+        <button class="filter-btn dog" data-type="狗">狗狗</button>
+        <button class="filter-btn other" data-type="其他">其他宠物</button>
+    </div>
+
+    <div id="loading" class="loading">
+        <span>加载宠物信息中...</span>
+    </div>
+    <div id="error" class="error"></div>
+    <div id="pets-container" class="pets-grid"></div>
+
+    <script>
+        // 替换为你的Supabase项目信息（从Supabase控制台获取）
+        const SUPABASE_URL = "https://你的项目ID.supabase.co";
+        const SUPABASE_ANON_KEY = "你的anon公钥";
+
+        // 初始化Supabase客户端
+        const supabase = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+        let allPets = []; // 存储所有宠物数据
+
+        // 加载宠物数据（Supabase表名需为 pets，字段对应如下）
+        async function fetchPets() {
+            try {
+                const { data, error } = await supabase
+                    .from('pets') // 对应Supabase中的 pets 表
+                    .select('*')
+                    .order('popularity', { ascending: false }); // 按受欢迎度降序
+
+                if (error) throw error;
+                allPets = data;
+                renderPets(data);
+            } catch (err) {
+                document.getElementById('loading').style.display = 'none';
+                document.getElementById('error').textContent = `加载失败：${err.message}`;
+                document.getElementById('error').style.display = 'block';
+            }
+        }
+
+        // 渲染宠物列表
+        function renderPets(pets) {
+            const container = document.getElementById('pets-container');
+            document.getElementById('loading').style.display = 'none';
+
+            if (pets.length === 0) {
+                container.innerHTML = `
+                    <div style="grid-column: 1 / -1; text-align: center; padding: 80px; color: var(--text-secondary);">
+                        暂无该类型宠物待领养，敬请期待更多毛孩子～
+                    </div>
+                `;
+                return;
+            }
+
+            container.innerHTML = ''; // 清空容器
+            pets.forEach(pet => {
+                const petCard = document.createElement('div');
+                petCard.className = 'pet-card';
+                
+                // 领养状态标签
+                const statusTag = pet.status === '可领养' 
+                    ? '<div class="adopt-tag">可领养</div>' 
+                    : '<div class="pending-tag">待领养</div>';
+
+                // 性别样式调整
+                const genderClass = pet.gender === '雌性' ? 'female' : '';
+
+                petCard.innerHTML = `
+                    ${statusTag}
+                    <img src="${pet.image || 'https://via.placeholder.com/260x200?text=No+Photo'}" 
+                         alt="${pet.name}" class="pet-img">
+                    <div class="pet-info">
+                        <h3 class="pet-name">${pet.name}</h3>
+                        <div class="pet-breed">品种：${pet.breed || '未知品种'}</div>
+                        <div class="pet-meta">
+                            <div class="meta-item age">${pet.age || '1'}岁</div>
+                            <div class="meta-item gender ${genderClass}">${pet.gender || '未知'}</div>
+                        </div>
+                        <div class="pet-desc">${pet.description || '性格温顺，期待有爱的家庭～'}</div>
+                        <div class="popularity">${pet.popularity || '92'} 人想领养</div>
+                    </div>
+                `;
+                container.appendChild(petCard);
+            });
+        }
+
+        // 分类筛选功能
+        function initFilters() {
+            const filterBtns = document.querySelectorAll('.filter-btn');
+            filterBtns.forEach(btn => {
+                btn.addEventListener('click', () => {
+                    // 更新按钮状态
+                    filterBtns.forEach(b => b.classList.remove('active'));
+                    btn.classList.add('active');
+
+                    const type = btn.dataset.type;
+                    if (type === 'all') {
+                        renderPets(allPets);
+                    } else {
+                        // 筛选对应类型的宠物
+                        const filtered = allPets.filter(pet => 
+                            pet.type === type
+                        );
+                        renderPets(filtered);
+                    }
+                });
+            });
+        }
+
+        // 页面加载时执行
+        window.onload = () => {
+            fetchPets();
+            initFilters();
+        };
+    </script>
+</body>
+</html>
